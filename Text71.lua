@@ -1,151 +1,132 @@
---== NPC or DIE! - TELEPORT AUTO SOLO SI ERES LOBBY ==--
---== RAW / LOCAL ==--
+repeat task.wait() until game:IsLoaded()
 
-local Players = game:GetService("Players")
-local Workspace = game:GetService("Workspace")
-
-local LocalPlayer = Players.LocalPlayer
-local Character = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
-local HRP = Character:WaitForChild("HumanoidRootPart")
-
--- CONFIG
-local TELEPORT_DELAY = 10
-local RANGO_SHERIFF = 450
-
--- Objetos válidos
-local Objetos = {}
-
--- ================= DETECTOR DE ROL =================
-
-local function jugadorTieneTool(player)
-	if player.Character then
-		for _, v in ipairs(player.Character:GetChildren()) do
-			if v:IsA("Tool") then
-				return true
-			end
-		end
-	end
-	local backpack = player:FindFirstChild("Backpack")
-	if backpack then
-		for _, v in ipairs(backpack:GetChildren()) do
-			if v:IsA("Tool") then
-				return true
-			end
-		end
-	end
-	return false
-end
-
-local function sheriffCerca()
-	if not HRP then return false end
-	for _, p in ipairs(Players:GetPlayers()) do
-		if p ~= LocalPlayer and jugadorTieneTool(p) then
-			if p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
-				local dist = (HRP.Position - p.Character.HumanoidRootPart.Position).Magnitude
-				if dist <= RANGO_SHERIFF then
-					return true
-				end
-			end
-		end
-	end
-	return false
-end
-
-local function soyLobby()
-	if jugadorTieneTool(LocalPlayer) then
-		return false
-	end
-	if sheriffCerca() then
-		return false
-	end
-	return true
-end
-
--- ================= OBJETOS =================
-
-local function prepararParte(part)
-	part.Transparency = 1
-	part.CanCollide = false
-end
-
-local function prepararObjeto(obj)
-	if obj:IsA("BasePart") then
-		prepararParte(obj)
-	end
-	for _, d in pairs(obj:GetDescendants()) do
-		if d:IsA("BasePart") then
-			prepararParte(d)
-		end
-	end
-end
-
-local function esValido(obj)
+--------------------------------------------------
+-- TOGGLE
+--------------------------------------------------
+if getgenv().AUTO_LOBBY_OBBY then
+	getgenv().AUTO_LOBBY_OBBY = false
 	return
-		((obj.Name == "ObbyEndPart" or obj.Name == "HardObbyEndPart")
-			and obj.Parent and obj.Parent.Name == "Obby")
-		or
-		((obj.Name == "Base" or obj.Name == "NeonPurchasePad")
-			and obj.Parent and obj.Parent.Name == "PurchasePad")
-		or
-		(obj.Name == "Part" and obj.Parent and obj.Parent.Name == "InvisibleWalls")
 end
 
-local function registrar(obj)
-	if esValido(obj) and not Objetos[obj] then
-		prepararObjeto(obj)
-		Objetos[obj] = true
-		print("Objeto registrado:", obj.Name)
+getgenv().AUTO_LOBBY_OBBY = true
+
+--------------------------------------------------
+-- SERVICIOS
+--------------------------------------------------
+local Players = game:GetService("Players")
+local player = Players.LocalPlayer
+
+--------------------------------------------------
+-- URLS
+--------------------------------------------------
+local modo1 = "https://raw.githubusercontent.com/davidsebas348-hub/Modo-1/refs/heads/main/Auto%20obby.lua"
+local modo2 = "https://raw.githubusercontent.com/davidsebas348-hub/DESYINC-NO-GUI-/refs/heads/main/Modo%202"
+
+--------------------------------------------------
+-- VARIABLES
+--------------------------------------------------
+local running = false
+
+--------------------------------------------------
+-- EJECUTAR SCRIPT
+--------------------------------------------------
+local function run(url)
+
+	if not getgenv().AUTO_LOBBY_OBBY then return end
+
+	pcall(function()
+		loadstring(game:HttpGet(url))()
+	end)
+
+end
+
+--------------------------------------------------
+-- ESTADOS
+--------------------------------------------------
+local function isLobby()
+	return player.Team and player.Team.Name == "Lobby"
+end
+
+local function isAlive()
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	return hum and hum.Health > 0
+end
+
+local function waitAlive()
+	if isAlive() then return end
+	player.CharacterAdded:Wait()
+end
+
+--------------------------------------------------
+-- SECUENCIA
+--------------------------------------------------
+local function sequence()
+
+	if not getgenv().AUTO_LOBBY_OBBY then return end
+	if running then return end
+
+	running = true
+
+	task.spawn(function()
+
+		if not isLobby() then
+			running = false
+			return
+		end
+
+		waitAlive()
+
+		if not isLobby() then
+			running = false
+			return
+		end
+
+		run(modo2)
+		task.wait(0.5)
+
+		run(modo1)
+		task.wait(1)
+
+		run(modo2)
+
+		running = false
+
+	end)
+
+end
+
+--------------------------------------------------
+-- EJECUTAR AL INICIO
+--------------------------------------------------
+if isLobby() then
+	sequence()
+end
+
+--------------------------------------------------
+-- CAMBIO DE TEAM
+--------------------------------------------------
+player:GetPropertyChangedSignal("Team"):Connect(function()
+
+	if not getgenv().AUTO_LOBBY_OBBY then return end
+
+	if isLobby() then
+		task.wait(5)
+		sequence()
 	end
-end
 
--- Escaneo inicial
-for _, obj in pairs(Workspace:GetDescendants()) do
-	registrar(obj)
-end
-
-Workspace.DescendantAdded:Connect(registrar)
-
--- Respawn seguro
-LocalPlayer.CharacterAdded:Connect(function(char)
-	Character = char
-	HRP = Character:WaitForChild("HumanoidRootPart")
 end)
 
--- ================= TELEPORT LOOP CON TOGGLE =================
+--------------------------------------------------
+-- RESPAWN
+--------------------------------------------------
+player.CharacterAdded:Connect(function()
 
--- Creamos la variable global para toggle
-if _G.TeleportActivo == nil then
-	_G.TeleportActivo = false
-end
+	if not getgenv().AUTO_LOBBY_OBBY then return end
 
--- Cambiamos estado
-_G.TeleportActivo = not _G.TeleportActivo
+	if isLobby() then
+		task.wait(5)
+		sequence()
+	end
 
--- Loop del teleport
-if _G.TeleportActivo then
-	print("Teleport cada 10s ACTIVADO ✅")
-	_G.TeleportLoop = task.spawn(function()
-		while _G.TeleportActivo do
-			task.wait(TELEPORT_DELAY)
-
-			if HRP and soyLobby() then
-				for obj in pairs(Objetos) do
-					if obj and obj.Parent then
-						if obj:IsA("BasePart") then
-							obj.CFrame = HRP.CFrame + Vector3.new(0, 5, 0)
-						end
-						for _, d in pairs(obj:GetDescendants()) do
-							if d:IsA("BasePart") then
-								d.CFrame = HRP.CFrame + Vector3.new(0, 5, 0)
-							end
-						end
-					end
-				end
-			end
-		end
-	end)
-else
-	-- Si ya estaba activo, lo desactivamos
-	_G.TeleportActivo = false
-	print("Teleport DESACTIVADO ❌")
-end
+end)
